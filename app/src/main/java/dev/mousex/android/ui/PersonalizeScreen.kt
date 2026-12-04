@@ -2,10 +2,13 @@ package dev.mousex.android.ui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -17,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -60,13 +64,22 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import dev.mousex.android.core.CursorStyle
+import dev.mousex.android.core.CustomCursor
+import dev.mousex.android.core.CustomCursors
 import dev.mousex.android.core.MouseConfig
 import dev.mousex.android.core.MxColors
 import dev.mousex.android.core.MxTheme
@@ -77,10 +90,13 @@ import dev.mousex.android.core.ThemeState
 fun PersonalizeScreen(
     config: MouseConfig,
     themeState: ThemeState,
+    customCursors: List<CustomCursor>,
     onUpdate: ((MouseConfig) -> MouseConfig) -> Unit,
     onSelectTheme: (String) -> Unit,
     onSaveTheme: (MxTheme) -> Unit,
-    onDeleteTheme: (String) -> Unit
+    onDeleteTheme: (String) -> Unit,
+    onSaveCursor: (CustomCursor) -> Unit,
+    onDeleteCursor: (String) -> Unit
 ) {
     var showCreator by rememberSaveable { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<MxTheme?>(null) }
@@ -100,7 +116,15 @@ fun PersonalizeScreen(
         }
 
         item { SectionTitle("Cursore") }
-        item { CursorCard(config, onUpdate) }
+        item {
+            CursorCard(
+                config = config,
+                customCursors = customCursors,
+                onUpdate = onUpdate,
+                onSaveCursor = onSaveCursor,
+                onDeleteCursor = onDeleteCursor
+            )
+        }
 
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -144,14 +168,14 @@ fun PersonalizeScreen(
                 TextButton(onClick = { showCreator = true }) {
                     Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Crea", color = Lime)
+                    Text("Crea tema", color = Lime)
                 }
             }
         }
 
         if (themeState.custom.isEmpty()) {
             item {
-                EmptyHint("Non hai ancora temi personali. Tocca Crea e scegli sfondo, accento e dettagli.")
+                EmptyHint("Non hai ancora temi personali. Tocca Crea tema e scegli sfondo, accento e dettagli.")
             }
         } else {
             item {
@@ -189,7 +213,7 @@ fun PersonalizeScreen(
 
         item {
             Text(
-                "Gli stili cursore Realme, Honor e Samsung sono ridisegnati da zero e ispirati alle frecce delle rispettive interfacce. Nessun asset proprietario.",
+                "Tutti i cursori MouseX sono disegnati da zero. Puoi anche disegnarne uno tuo con il dito e usarlo al posto degli stili inclusi.",
                 style = MaterialTheme.typography.labelMedium,
                 color = MxMuted,
                 modifier = Modifier.padding(bottom = 8.dp)
@@ -233,10 +257,20 @@ fun PersonalizeScreen(
 }
 
 @Composable
-private fun CursorCard(config: MouseConfig, onUpdate: ((MouseConfig) -> MouseConfig) -> Unit) {
+private fun CursorCard(
+    config: MouseConfig,
+    customCursors: List<CustomCursor>,
+    onUpdate: ((MouseConfig) -> MouseConfig) -> Unit,
+    onSaveCursor: (CustomCursor) -> Unit,
+    onDeleteCursor: (String) -> Unit
+) {
     var size by remember(config.cursorSizeDp) { mutableFloatStateOf(config.cursorSizeDp.toFloat()) }
+    var showStudio by rememberSaveable { mutableStateOf(false) }
+    var pendingCursorDelete by remember { mutableStateOf<CustomCursor?>(null) }
     val cursorColor = Color(config.cursorColor)
     val previewSize = size.toInt().coerceAtLeast(56).coerceAtMost(78)
+    val selectedCustom = customCursors.firstOrNull { it.id == config.customCursorId }
+    val selectedStyle = if (selectedCustom == null) config.cursorStyle else null
 
     MxCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -275,7 +309,8 @@ private fun CursorCard(config: MouseConfig, onUpdate: ((MouseConfig) -> MouseCon
             CursorPreview(
                 style = config.cursorStyle,
                 color = cursorColor,
-                sizeDp = previewSize
+                sizeDp = previewSize,
+                customCursor = selectedCustom
             )
         }
         Spacer(Modifier.height(8.dp))
@@ -315,17 +350,31 @@ private fun CursorCard(config: MouseConfig, onUpdate: ((MouseConfig) -> MouseCon
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     rowStyles.forEach { style ->
+                        val isSelected = selectedStyle == style
                         FilterChip(
-                            selected = config.cursorStyle == style,
-                            onClick = { onUpdate { it.copy(cursorStyle = style) } },
+                            selected = isSelected,
+                            onClick = {
+                                onUpdate { it.copy(cursorStyle = style, customCursorId = "") }
+                            },
                             modifier = Modifier.weight(1f),
                             label = {
-                                Text(
-                                    style.title,
-                                    style = MaterialTheme.typography.labelMedium,
+                                Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    textAlign = TextAlign.Center
-                                )
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    CursorPreview(
+                                        style = style,
+                                        color = cursorColor,
+                                        sizeDp = 22
+                                    )
+                                    Spacer(Modifier.width(7.dp))
+                                    Text(
+                                        style.title,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        textAlign = TextAlign.Center
+                                    )
+                                }
                             },
                             colors = FilterChipDefaults.filterChipColors(
                                 containerColor = MxSurfaceHigh,
@@ -335,7 +384,7 @@ private fun CursorCard(config: MouseConfig, onUpdate: ((MouseConfig) -> MouseCon
                             ),
                             border = FilterChipDefaults.filterChipBorder(
                                 enabled = true,
-                                selected = config.cursorStyle == style,
+                                selected = isSelected,
                                 borderColor = MxOutline,
                                 selectedBorderColor = Lime
                             )
@@ -346,10 +395,45 @@ private fun CursorCard(config: MouseConfig, onUpdate: ((MouseConfig) -> MouseCon
         }
         Spacer(Modifier.height(4.dp))
         Text(
-            config.cursorStyle.subtitle,
+            selectedCustom?.let { "Il tuo disegno: " + it.name } ?: selectedStyle?.subtitle.orEmpty(),
             style = MaterialTheme.typography.bodyMedium,
-            color = MxMuted
+            color = if (selectedCustom != null) Lime else MxMuted
         )
+
+        Spacer(Modifier.height(16.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Cursori disegnati", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Disegna una forma con il dito e usala come puntatore.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MxMuted
+                )
+            }
+            TextButton(onClick = { showStudio = true }) {
+                Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(4.dp))
+                Text("Crea", color = Lime)
+            }
+        }
+        if (customCursors.isEmpty()) {
+            Spacer(Modifier.height(4.dp))
+            EmptyHint("Nessun cursore disegnato. Tocca Crea e traccia la tua forma: la punta in alto a sinistra sarà il punto di click.")
+        } else {
+            Spacer(Modifier.height(8.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                customCursors.forEach { cursor ->
+                    CustomCursorCard(
+                        cursor = cursor,
+                        selected = config.customCursorId == cursor.id,
+                        color = cursorColor,
+                        onSelect = { onUpdate { it.copy(customCursorId = cursor.id) } },
+                        onDelete = { pendingCursorDelete = cursor },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+        }
 
         Spacer(Modifier.height(12.dp))
         Text("Colore", style = MaterialTheme.typography.titleMedium)
@@ -367,6 +451,100 @@ private fun CursorCard(config: MouseConfig, onUpdate: ((MouseConfig) -> MouseCon
                 style = MaterialTheme.typography.bodyMedium,
                 color = Teal
             )
+        }
+    }
+
+    if (showStudio) {
+        CursorStudioDialog(
+            color = cursorColor,
+            onDismiss = { showStudio = false },
+            onSave = { name, strokes ->
+                onSaveCursor(CustomCursors.newCursor(name, strokes))
+                showStudio = false
+            }
+        )
+    }
+
+    val deletingCursor = pendingCursorDelete
+    if (deletingCursor != null) {
+        AlertDialog(
+            onDismissRequest = { pendingCursorDelete = null },
+            containerColor = MxSurface,
+            title = { Text("Eliminare " + deletingCursor.name + "?") },
+            text = {
+                Text(
+                    "Il disegno verrà rimosso. Se è quello attivo, MouseX torna allo stile Anello.",
+                    color = MxMuted
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    onDeleteCursor(deletingCursor.id)
+                    pendingCursorDelete = null
+                }) { Text("Elimina", color = MxDanger) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingCursorDelete = null }) { Text("Annulla", color = MxMuted) }
+            }
+        )
+    }
+}
+
+@Composable
+private fun CustomCursorCard(
+    cursor: CustomCursor,
+    selected: Boolean,
+    color: Color,
+    onSelect: () -> Unit,
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(MxSurfaceHigh)
+            .border(
+                width = if (selected) 2.dp else 1.dp,
+                color = if (selected) Lime else MxOutline,
+                shape = RoundedCornerShape(16.dp)
+            )
+            .clickable(onClick = onSelect)
+            .padding(12.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier.size(54.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                CursorPreview(
+                    style = CursorStyle.RING,
+                    color = color,
+                    sizeDp = 50,
+                    customCursor = cursor
+                )
+            }
+            Spacer(Modifier.width(6.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    cursor.name,
+                    style = MaterialTheme.typography.labelLarge,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    if (selected) "In uso" else "Tocca per usare",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (selected) Lime else MxMuted
+                )
+            }
+            IconButton(onClick = onDelete, modifier = Modifier.size(30.dp)) {
+                Icon(
+                    Icons.Outlined.Delete,
+                    contentDescription = "Elimina " + cursor.name,
+                    tint = MxMuted,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
         }
     }
 }
@@ -624,55 +802,268 @@ private fun SwatchRow(
 }
 
 @Composable
-fun CursorPreview(style: CursorStyle, color: Color, sizeDp: Int) {
+fun CursorPreview(
+    style: CursorStyle,
+    color: Color,
+    sizeDp: Int,
+    customCursor: CustomCursor? = null
+) {
     Canvas(modifier = Modifier.size(sizeDp.dp)) {
         val w = size.width
         val h = size.height
-        if (style == CursorStyle.RING) {
-            drawCircle(
-                color = color.copy(alpha = 0.22f),
-                radius = w / 2f - 1.dp.toPx()
-            )
-            drawCircle(
-                color = color,
-                radius = w / 2f - 1.dp.toPx(),
-                style = Stroke(width = 3.dp.toPx())
-            )
+        if (customCursor != null) {
+            drawDrawnStrokes(customCursor.strokes, color, w, h, (w * 0.075f).coerceAtLeast(2f))
             return@Canvas
         }
-        val path = Path()
-        val points = if (style == CursorStyle.HONOR) {
-            floatArrayOf(
-                0.04f, 0.03f, 0.04f, 0.80f, 0.25f, 0.62f,
-                0.39f, 0.95f, 0.54f, 0.88f, 0.41f, 0.56f, 0.64f, 0.54f
-            )
-        } else {
-            floatArrayOf(
-                0.03f, 0.02f, 0.03f, 0.78f, 0.23f, 0.60f,
-                0.37f, 0.94f, 0.52f, 0.87f, 0.39f, 0.55f, 0.61f, 0.53f
-            )
+        when (style) {
+            CursorStyle.RING -> {
+                drawCircle(color.copy(alpha = 0.18f), radius = w * 0.48f)
+                drawCircle(
+                    color = color,
+                    radius = w * 0.44f,
+                    style = Stroke(width = 2.6.dp.toPx())
+                )
+                drawCircle(color, radius = 2.4.dp.toPx())
+            }
+            CursorStyle.CROSSHAIR -> {
+                val cx = w / 2f
+                val cy = h / 2f
+                val gap = w * 0.18f
+                val outer = w * 0.44f
+                val lineWidth = 2.2.dp.toPx()
+                drawLine(color, Offset(cx - outer, cy), Offset(cx - gap, cy), lineWidth, StrokeCap.Round)
+                drawLine(color, Offset(cx + gap, cy), Offset(cx + outer, cy), lineWidth, StrokeCap.Round)
+                drawLine(color, Offset(cx, cy - outer), Offset(cx, cy - gap), lineWidth, StrokeCap.Round)
+                drawLine(color, Offset(cx, cy + gap), Offset(cx, cy + outer), lineWidth, StrokeCap.Round)
+                drawCircle(color, radius = w * 0.28f, style = Stroke(width = 1.3.dp.toPx()))
+                drawCircle(color, radius = 2.4.dp.toPx())
+            }
+            CursorStyle.DOT -> {
+                drawCircle(color.copy(alpha = 0.24f), radius = w * 0.40f)
+                drawCircle(color, radius = w * 0.24f)
+                drawCircle(Color.White.copy(alpha = 0.72f), radius = w * 0.07f, center = Offset(w * 0.42f, h * 0.40f))
+            }
+            CursorStyle.SPARK -> {
+                val points = floatArrayOf(
+                    0.50f, 0.02f, 0.61f, 0.38f, 0.98f, 0.50f, 0.61f, 0.62f,
+                    0.50f, 0.98f, 0.39f, 0.62f, 0.02f, 0.50f, 0.39f, 0.38f
+                )
+                val glowPoints = points.copyOf()
+                for (i in glowPoints.indices) {
+                    glowPoints[i] = 0.5f + (glowPoints[i] - 0.5f) * 1.18f
+                }
+                drawPath(polygonPath(glowPoints, w, h), color.copy(alpha = 0.22f))
+                val path = polygonPath(points, w, h)
+                drawPath(path, color)
+                drawPath(
+                    path,
+                    Color(MxColors.onColor(color.toArgb())),
+                    style = Stroke(width = 1.5.dp.toPx(), join = StrokeJoin.Round)
+                )
+            }
+            CursorStyle.ARROW, CursorStyle.DIAMOND -> {
+                val points = style.polygon ?: FloatArray(0)
+                val path = polygonPath(points, w, h)
+                val shadowPath = Path().apply {
+                    addPath(path, Offset(1.2.dp.toPx(), 1.8.dp.toPx()))
+                }
+                drawPath(shadowPath, Color.Black.copy(alpha = 0.28f))
+                drawPath(path, color)
+                drawPath(
+                    path,
+                    Color(MxColors.onColor(color.toArgb())),
+                    style = Stroke(width = 1.5.dp.toPx(), join = StrokeJoin.Round)
+                )
+            }
         }
+    }
+}
+
+private fun polygonPath(points: FloatArray, w: Float, h: Float): Path {
+    val path = Path()
+    if (points.size < 4) return path
+    path.moveTo(points[0] * w, points[1] * h)
+    var index = 2
+    while (index + 1 < points.size) {
+        path.lineTo(points[index] * w, points[index + 1] * h)
+        index += 2
+    }
+    path.close()
+    return path
+}
+
+private fun DrawScope.drawDrawnStrokes(
+    strokes: List<List<Float>>,
+    color: Color,
+    w: Float,
+    h: Float,
+    lineWidth: Float
+) {
+    strokes.forEach { points ->
+        if (points.size < 4) return@forEach
+        val path = Path()
         path.moveTo(points[0] * w, points[1] * h)
         var index = 2
-        while (index < points.size) {
+        while (index + 1 < points.size) {
             path.lineTo(points[index] * w, points[index + 1] * h)
             index += 2
         }
-        path.close()
-        drawPath(path, color = Color.Black.copy(alpha = 0.30f), style = Stroke(width = 5.dp.toPx()))
-        drawPath(path, color = color)
         drawPath(
             path,
-            color = Color(MxColors.onColor(color.toArgb())),
-            style = Stroke(width = 1.6.dp.toPx())
+            color.copy(alpha = 0.30f),
+            style = Stroke(width = lineWidth * 2.3f, cap = StrokeCap.Round, join = StrokeJoin.Round)
         )
-        val dot = when (style) {
-            CursorStyle.REALME -> Color(0xFFFFC915)
-            CursorStyle.HONOR -> Color(0xFF2F7DFF)
-            else -> Color.Transparent
-        }
-        if (dot != Color.Transparent) {
-            drawCircle(dot, radius = 2.4.dp.toPx(), center = Offset(w * 0.47f, h * 0.83f))
+        drawPath(
+            path,
+            color,
+            style = Stroke(width = lineWidth, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        )
+    }
+}
+
+@Composable
+private fun CursorStudioDialog(
+    color: Color,
+    onDismiss: () -> Unit,
+    onSave: (String, List<List<Float>>) -> Unit
+) {
+    var name by rememberSaveable { mutableStateOf("") }
+    var strokes by remember { mutableStateOf<List<List<Float>>>(emptyList()) }
+    var active by remember { mutableStateOf<List<Float>>(emptyList()) }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(20.dp)
+                .clip(RoundedCornerShape(24.dp))
+                .background(MxSurface)
+                .imePadding()
+                .padding(20.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Disegna il tuo cursore", style = MaterialTheme.typography.titleLarge)
+                    Text(
+                        "La punta in alto a sinistra è il punto di click.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MxMuted
+                    )
+                }
+                TextButton(onClick = onDismiss) { Text("Chiudi", color = MxMuted) }
+            }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(1f)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(MxSurfaceHigh)
+                    .pointerInput(Unit) {
+                        fun nx(x: Float): Float =
+                            (x / size.width.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f)
+                        fun ny(y: Float): Float =
+                            (y / size.height.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f)
+                        detectDragGestures(
+                            onDragStart = { offset ->
+                                if (strokes.size < 60) {
+                                    active = listOf(nx(offset.x), ny(offset.y))
+                                }
+                            },
+                            onDrag = { change, _ ->
+                                change.consume()
+                                if (active.size < 1600) {
+                                    active = active + nx(change.position.x) + ny(change.position.y)
+                                }
+                            },
+                            onDragEnd = {
+                                if (active.size >= 4) strokes = strokes + listOf(active)
+                                active = emptyList()
+                            },
+                            onDragCancel = { active = emptyList() }
+                        )
+                    }
+            ) {
+                val gridColor = MxOutline.copy(alpha = 0.50f)
+                val hotspotColor = Lime
+                Canvas(Modifier.fillMaxSize()) {
+                    val w = size.width
+                    val h = size.height
+                    for (i in 1..3) {
+                        drawLine(gridColor, Offset(w * i / 4f, 0f), Offset(w * i / 4f, h), 1f)
+                        drawLine(gridColor, Offset(0f, h * i / 4f), Offset(w, h * i / 4f), 1f)
+                    }
+                    val previewStrokes = if (active.size >= 4) {
+                        CustomCursors.normalize(strokes + listOf(active))
+                    } else {
+                        CustomCursors.normalize(strokes)
+                    }
+                    drawDrawnStrokes(previewStrokes, color, w, h, 4.dp.toPx())
+                    val hotspot = Offset(9.dp.toPx(), 9.dp.toPx())
+                    drawCircle(hotspotColor, 3.dp.toPx(), center = hotspot)
+                    drawCircle(
+                        hotspotColor.copy(alpha = 0.40f),
+                        8.dp.toPx(),
+                        center = hotspot,
+                        style = Stroke(width = 1.2.dp.toPx())
+                    )
+                }
+                if (strokes.isEmpty() && active.isEmpty()) {
+                    Text(
+                        "Disegna qui con il dito",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MxMuted.copy(alpha = 0.75f),
+                        modifier = Modifier.align(Alignment.Center)
+                    )
+                }
+            }
+
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it.take(32) },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                label = { Text("Nome (opzionale)") },
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = Lime,
+                    unfocusedBorderColor = MxOutline,
+                    focusedLabelColor = Lime,
+                    unfocusedLabelColor = MxMuted,
+                    cursorColor = Lime,
+                    focusedTextColor = MxText,
+                    unfocusedTextColor = MxText
+                )
+            )
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(
+                    onClick = {
+                        strokes = emptyList()
+                        active = emptyList()
+                    },
+                    enabled = strokes.isNotEmpty() || active.isNotEmpty()
+                ) { Text("Pulisci", color = if (strokes.isNotEmpty()) MxDanger else MxMuted) }
+                Spacer(Modifier.weight(1f))
+                TextButton(onClick = onDismiss) { Text("Annulla", color = MxMuted) }
+                Button(
+                    onClick = {
+                        if (strokes.isNotEmpty()) onSave(name, strokes)
+                    },
+                    enabled = strokes.isNotEmpty(),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Lime,
+                        contentColor = MxOnAccent,
+                        disabledContainerColor = MxSurfaceHigh,
+                        disabledContentColor = MxMuted
+                    ),
+                    shape = RoundedCornerShape(12.dp)
+                ) { Text("Salva cursore") }
+            }
         }
     }
 }

@@ -11,6 +11,7 @@ data class MouseConfig(
     val cursorColor: Long = 0xFFC9F94E,
     val cursorSizeDp: Int = 30,
     val cursorStyle: CursorStyle = CursorStyle.RING,
+    val customCursorId: String = "",
     val launchTarget: String = "",
     val launchTargetLabel: String = "",
     val shellCommand: String = "input keyevent KEYCODE_MEDIA_PLAY_PAUSE"

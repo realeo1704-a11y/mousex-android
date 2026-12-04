@@ -76,6 +76,7 @@ private fun MouseXContent(themeState: dev.mousex.android.core.ThemeState) {
     val context = LocalContext.current
     val prefs = MouseXApp.prefs
     val config by prefs.config.collectAsStateWithLifecycle()
+    val customCursors by prefs.customCursors.collectAsStateWithLifecycle()
     var screen by rememberSaveable { mutableStateOf(Screen.HOME) }
     var refresh by remember { mutableIntStateOf(0) }
 
@@ -144,10 +145,13 @@ private fun MouseXContent(themeState: dev.mousex.android.core.ThemeState) {
                 Screen.PERSONALIZE -> PersonalizeScreen(
                     config = config,
                     themeState = themeState,
+                    customCursors = customCursors,
                     onUpdate = { prefs.update(it) },
                     onSelectTheme = { prefs.selectTheme(it) },
                     onSaveTheme = { prefs.saveTheme(it) },
-                    onDeleteTheme = { prefs.deleteTheme(it) }
+                    onDeleteTheme = { prefs.deleteTheme(it) },
+                    onSaveCursor = { prefs.saveCursor(it) },
+                    onDeleteCursor = { prefs.deleteCursor(it) }
                 )
 
                 Screen.SETUP -> SetupScreen(

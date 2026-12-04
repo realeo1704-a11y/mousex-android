@@ -1,7 +1,6 @@
 package dev.mousex.android.service
 
 import android.accessibilityservice.AccessibilityService
-import android.accessibilityservice.AccessibilityServiceInfo
 import android.accessibilityservice.GestureDescription
 import android.accessibilityservice.AccessibilityService.GestureResultCallback
 import android.content.Intent
@@ -18,6 +17,7 @@ import android.view.MotionEvent
 import android.view.accessibility.AccessibilityEvent
 import dev.mousex.android.MouseXApp
 import dev.mousex.android.core.MouseAction
+import dev.mousex.android.core.CustomCursor
 import dev.mousex.android.core.MouseButton
 import dev.mousex.android.core.MouseConfig
 import dev.mousex.android.core.ShizukuManager
@@ -80,7 +80,8 @@ class MouseBridgeService : AccessibilityService() {
                         it.showCursor,
                         it.cursorStyle,
                         it.cursorColor,
-                        it.cursorSizeDp
+                        it.cursorSizeDp,
+                        it.customCursorId
                     )
                 }
                 .distinctUntilChanged()
@@ -92,7 +93,8 @@ class MouseBridgeService : AccessibilityService() {
                             cursorY,
                             config.cursorStyle,
                             config.cursorColor,
-                            config.cursorSizeDp
+                            config.cursorSizeDp,
+                            drawnCursor()
                         )
                     }
                 }
@@ -131,7 +133,8 @@ class MouseBridgeService : AccessibilityService() {
                         cursorY,
                         config.cursorStyle,
                         config.cursorColor,
-                        config.cursorSizeDp
+                        config.cursorSizeDp,
+                        drawnCursor()
                     )
                 }
                 logHover()
@@ -151,31 +154,47 @@ class MouseBridgeService : AccessibilityService() {
             MotionEvent.ACTION_SCROLL -> {
                 val metrics = resources.displayMetrics
                 if (!isRelative(event)) {
-                    cursorX = event.x
-                    cursorY = event.y
-                    if (cursorX <= 0f || cursorX >= metrics.widthPixels) cursorX = metrics.widthPixels / 2f
-                    if (cursorY <= 0f || cursorY >= metrics.heightPixels) cursorY = metrics.heightPixels / 2f
+                    if (event.x in 1f..(metrics.widthPixels - 1f)) cursorX = event.x
+                    if (event.y in 1f..(metrics.heightPixels - 1f)) cursorY = event.y
                 }
+                if (cursorX !in 1f..(metrics.widthPixels - 1f)) cursorX = metrics.widthPixels / 2f
+                if (cursorY !in 1f..(metrics.heightPixels - 1f)) cursorY = metrics.heightPixels / 2f
                 if (config.showCursor) {
                     overlay?.show(
                         cursorX,
                         cursorY,
                         config.cursorStyle,
                         config.cursorColor,
-                        config.cursorSizeDp
+                        config.cursorSizeDp,
+                        drawnCursor()
                     )
                 }
-                val vertical = event.getAxisValue(MotionEvent.AXIS_VSCROLL)
-                val horizontal = event.getAxisValue(MotionEvent.AXIS_HSCROLL)
+                val vScroll = event.getAxisValue(MotionEvent.AXIS_VSCROLL)
+                val hScroll = event.getAxisValue(MotionEvent.AXIS_HSCROLL)
+                val wheel = runCatching { event.getAxisValue(MotionEvent.AXIS_WHEEL) }.getOrDefault(0f)
+                val vertical = if (vScroll != 0f) vScroll else wheel
+                val horizontal = hScroll
+                android.util.Log.i(
+                    "MouseX",
+                    "scroll source=" + event.source + " x=" + event.x + " y=" + event.y +
+                        " v=" + vertical + " h=" + horizontal + " wheel=" + wheel
+                )
                 if (vertical != 0f || horizontal != 0f) {
                     queueScroll(horizontal, vertical)
                     BridgeBus.push(
                         "scroll",
-                        "orizzontale " + horizontal + " · verticale " + vertical
+                        "x " + cursorX.toInt() + " y " + cursorY.toInt() +
+                            " · orizzontale " + horizontal + " · verticale " + vertical
                     )
                 }
             }
         }
+    }
+
+    private fun drawnCursor(): CustomCursor? {
+        val id = config.customCursorId
+        if (id.isBlank()) return null
+        return MouseXApp.prefs.customCursors.value.firstOrNull { it.id == id }
     }
 
     private fun isRelative(event: MotionEvent): Boolean =
@@ -200,7 +219,11 @@ class MouseBridgeService : AccessibilityService() {
     private fun applyBridgeMode() {
         val config = config
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            val info = serviceInfo ?: return
+            val info = serviceInfo
+            if (info == null) {
+                android.util.Log.w("MouseX", "applyBridgeMode senza serviceInfo")
+                return
+            }
             val sources = if (config.bridgeEnabled) {
                 InputDevice.SOURCE_MOUSE or
                     InputDevice.SOURCE_MOUSE_RELATIVE or
@@ -209,10 +232,15 @@ class MouseBridgeService : AccessibilityService() {
             } else {
                 0
             }
-            if (info.motionEventSources != sources) {
-                info.motionEventSources = sources
-                info.flags = info.flags or AccessibilityServiceInfo.FLAG_SEND_MOTION_EVENTS
-                serviceInfo = info
+            val changed = info.motionEventSources != sources
+            if (changed) info.motionEventSources = sources
+            serviceInfo = info
+            android.util.Log.i(
+                "MouseX",
+                "bridge sources=" + info.motionEventSources + " wanted=" + sources +
+                    " flags=" + info.flags + " enabled=" + config.bridgeEnabled
+            )
+            if (changed) {
                 BridgeBus.push(
                     "bridge",
                     if (sources != 0) "Intercettazione mouse attiva" else "Intercettazione in pausa"
@@ -269,7 +297,9 @@ class MouseBridgeService : AccessibilityService() {
         val metrics = resources.displayMetrics
         val step = (config.scrollStepDp * metrics.density).coerceAtLeast(24f)
         val direction = if (config.invertScroll) -1f else 1f
-        val dy = if (vertical != 0f) -step * vertical.coerceIn(-2f, 2f) * direction else 0f
+        // AXIS_VSCROLL is negative when the wheel turns down. A swipe upward (negative dy)
+        // scrolls the content down, matching a normal wheel.
+        val dy = if (vertical != 0f) step * vertical.coerceIn(-2f, 2f) * direction else 0f
         val dx = if (horizontal != 0f) -step * horizontal.coerceIn(-2f, 2f) * direction else 0f
         if (dy == 0f && dx == 0f) return
         pendingScrollY += dy
@@ -282,7 +312,8 @@ class MouseBridgeService : AccessibilityService() {
                 lastScrollY,
                 config.cursorStyle,
                 config.cursorColor,
-                config.cursorSizeDp
+                config.cursorSizeDp,
+                drawnCursor()
             )
         }
         dispatchNextScroll()
@@ -298,10 +329,21 @@ class MouseBridgeService : AccessibilityService() {
         if (dx == 0f && dy == 0f) return
         pendingScrollX -= dx
         pendingScrollY -= dy
-        val startX = lastScrollX.coerceIn(1f, metrics.widthPixels - 1f)
-        val startY = lastScrollY.coerceIn(1f, metrics.heightPixels - 1f)
-        val endX = (startX + dx).coerceIn(1f, metrics.widthPixels - 1f)
-        val endY = (startY + dy).coerceIn(1f, metrics.heightPixels - 1f)
+        val minX = 1f
+        val maxX = metrics.widthPixels - 1f
+        val minY = 1f
+        val maxY = metrics.heightPixels - 1f
+        // Keep the full swipe inside the screen even when the pointer is near an edge.
+        // Otherwise the end point gets clamped, the gesture becomes a no-op and the
+        // notch disappears without scrolling anything.
+        val lowX = maxOf(minX, minX - dx)
+        val highX = minOf(maxX, maxX - dx)
+        val lowY = maxOf(minY, minY - dy)
+        val highY = minOf(maxY, maxY - dy)
+        val startX = lastScrollX.coerceIn(lowX, highX)
+        val startY = lastScrollY.coerceIn(lowY, highY)
+        val endX = startX + dx
+        val endY = startY + dy
         if (endX == startX && endY == startY) return
         val path = Path().apply {
             moveTo(startX, startY)
@@ -395,5 +437,8 @@ class MouseBridgeService : AccessibilityService() {
         configJob?.cancel()
         overlay?.hide()
         overlay = null
+        scrollInProgress = false
+        pendingScrollX = 0f
+        pendingScrollY = 0f
     }
 }

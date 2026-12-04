@@ -14,10 +14,14 @@ class MouseXPrefs(context: Context) {
     private val _themes = MutableStateFlow(readThemes())
     val themes: StateFlow<ThemeState> = _themes.asStateFlow()
 
+    private val _customCursors = MutableStateFlow(readCustomCursors())
+    val customCursors: StateFlow<List<CustomCursor>> = _customCursors.asStateFlow()
+
     init {
         sp.registerOnSharedPreferenceChangeListener { _, _ ->
             _config.value = read()
             _themes.value = readThemes()
+            _customCursors.value = readCustomCursors()
         }
     }
 
@@ -42,6 +46,26 @@ class MouseXPrefs(context: Context) {
             .putString(KEY_THEME_ID, theme.id)
             .apply()
         _themes.value = readThemes()
+    }
+
+    fun saveCursor(cursor: CustomCursor) {
+        val current = _customCursors.value.filterNot { it.id == cursor.id } + cursor
+        sp.edit()
+            .putString(KEY_CUSTOM_CURSORS, CustomCursors.encode(current))
+            .apply()
+        _customCursors.value = readCustomCursors()
+        update { it.copy(customCursorId = cursor.id) }
+    }
+
+    fun deleteCursor(id: String) {
+        val current = _customCursors.value.filterNot { it.id == id }
+        sp.edit()
+            .putString(KEY_CUSTOM_CURSORS, CustomCursors.encode(current))
+            .apply()
+        if (_config.value.customCursorId == id) {
+            update { it.copy(customCursorId = "", cursorStyle = CursorStyle.RING) }
+        }
+        _customCursors.value = readCustomCursors()
     }
 
     fun deleteTheme(id: String) {
@@ -74,12 +98,16 @@ class MouseXPrefs(context: Context) {
             cursorColor = sp.getLong(KEY_CURSOR_COLOR, 0xFFC9F94E),
             cursorSizeDp = sp.getInt(KEY_CURSOR_SIZE, 30),
             cursorStyle = CursorStyle.fromName(sp.getString(KEY_CURSOR_STYLE, null)),
+            customCursorId = sp.getString(KEY_CUSTOM_CURSOR_ID, "").orEmpty(),
             launchTarget = sp.getString(KEY_LAUNCH_TARGET, "").orEmpty(),
             launchTargetLabel = sp.getString(KEY_LAUNCH_TARGET_LABEL, "").orEmpty(),
             shellCommand = sp.getString(KEY_SHELL, "input keyevent KEYCODE_MEDIA_PLAY_PAUSE")
                 ?: "input keyevent KEYCODE_MEDIA_PLAY_PAUSE"
         )
     }
+
+    private fun readCustomCursors(): List<CustomCursor> =
+        CustomCursors.decode(sp.getString(KEY_CUSTOM_CURSORS, null))
 
     private fun readThemes(): ThemeState {
         val custom = MxThemes.decode(sp.getString(KEY_CUSTOM_THEMES, null))
@@ -100,6 +128,7 @@ class MouseXPrefs(context: Context) {
             putLong(KEY_CURSOR_COLOR, config.cursorColor)
             putInt(KEY_CURSOR_SIZE, config.cursorSizeDp)
             putString(KEY_CURSOR_STYLE, config.cursorStyle.name)
+            putString(KEY_CUSTOM_CURSOR_ID, config.customCursorId)
             putString(KEY_LAUNCH_TARGET, config.launchTarget)
             putString(KEY_LAUNCH_TARGET_LABEL, config.launchTargetLabel)
             putString(KEY_SHELL, config.shellCommand)
@@ -121,6 +150,8 @@ class MouseXPrefs(context: Context) {
         private const val KEY_CURSOR_COLOR = "cursor_color"
         private const val KEY_CURSOR_SIZE = "cursor_size"
         private const val KEY_CURSOR_STYLE = "cursor_style"
+        private const val KEY_CUSTOM_CURSOR_ID = "custom_cursor_id"
+        private const val KEY_CUSTOM_CURSORS = "custom_cursors"
         private const val KEY_THEME_ID = "theme_id"
         private const val KEY_CUSTOM_THEMES = "custom_themes"
         private const val KEY_LAUNCH_TARGET = "launch_target"

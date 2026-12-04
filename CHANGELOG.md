@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.2.0 — 2026-12-04
+
+- **Sei cursori originali e diversi**: Anello, Freccia, Mirino, Punto, Rombo e Lampo. Rimossi i falsi cursori Realme/Honor/Samsung; ogni stile ha una forma propria e un'anteprima visibile nel selettore.
+- **Crea un cursore disegnandolo**: il pulsante **Crea** apre un foglio da disegno con griglia e punto di click. Il tratto viene normalizzato, salvato sul dispositivo, selezionato subito e può essere eliminato. La voce per i temi ora si chiama **Crea tema**.
+- **Scroll della rotella corretto e verificato**: la posizione del cursore non viene più azzerata quando l'evento rotella arriva con coordinate 0,0; viene usata l'ultima posizione nota (o il centro solo se manca). Aggiunto il fallback all'asse `AXIS_WHEEL`, ripristinata la direzione naturale e mantenuta la coda di gesture una alla volta. Se il puntatore è al bordo, lo swipe viene spostato verso l'interno mantenendo la stessa distanza: il notch non si perde. Verificato su Android 14 con un mouse virtuale `uinput` e eventi reali `SOURCE_MOUSE`: rotella su, rotella giù e rotella con il puntatore sul bordo inferiore.
+- **Cursore disegnato ancorato al click**: l'overlay usa l'angolo in alto a sinistra del disegno come punto di puntamento, coerente con l'editor.
+- **Aspetto più chiaro**: anteprime dei sei stili nei chip, sezione **Cursori disegnati** e testi aggiornati.
+- Versione `1.2.0` (versionCode 3).
+
+SHA-256 dell'APK `MouseX-1.2.0.apk`: `4CDA33C2C6E54A09B6DDF37500B928CDF649D045FB97B6866C02A5F7C284ED93`
+
 ## 1.1.0 — 2026-12-04
 
 - **Quattro temi inclusi**: Ink, Neon, Paper e Ocean, con palette derivate automaticamente e contrasto corretto.

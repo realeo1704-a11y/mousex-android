@@ -203,7 +203,7 @@ fun HomeScreen(
         item {
             ToolRow(
                 title = "Temi e cursore",
-                subtitle = "4 temi, crea il tuo, stile e colore puntatore",
+                subtitle = "6 stili, cursori disegnati e temi",
                 icon = Icons.Outlined.Palette
             ) { onNavigate(Screen.PERSONALIZE) }
         }
