@@ -3,6 +3,7 @@ package dev.mousex.android.service
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.accessibilityservice.GestureDescription
+import android.accessibilityservice.AccessibilityService.GestureResultCallback
 import android.content.Intent
 import android.graphics.Path
 import android.view.InputDevice
@@ -37,14 +38,35 @@ class MouseBridgeService : AccessibilityService() {
 
     private var cursorX = 0f
     private var cursorY = 0f
-    private var lastScrollAt = 0L
     private var lastHoverLogAt = 0L
+    private var scrollInProgress = false
+    private var pendingScrollX = 0f
+    private var pendingScrollY = 0f
+    private var lastScrollX = 0f
+    private var lastScrollY = 0f
+
+    private val scrollCallback = object : GestureResultCallback() {
+        override fun onCompleted(gestureDescription: GestureDescription?) {
+            scrollInProgress = false
+            dispatchNextScroll()
+        }
+
+        override fun onCancelled(gestureDescription: GestureDescription?) {
+            scrollInProgress = false
+            dispatchNextScroll()
+        }
+    }
 
     private val config: MouseConfig
         get() = MouseXApp.prefs.config.value
 
     override fun onServiceConnected() {
         super.onServiceConnected()
+        val metrics = resources.displayMetrics
+        if (cursorX <= 0f || cursorY <= 0f) {
+            cursorX = metrics.widthPixels / 2f
+            cursorY = metrics.heightPixels / 2f
+        }
         BridgeBus.connected.value = true
         overlay = CursorOverlay(this)
         applyBridgeMode()
@@ -52,9 +74,28 @@ class MouseBridgeService : AccessibilityService() {
         configJob?.cancel()
         configJob = scope.launch {
             MouseXApp.prefs.config
-                .map { it.bridgeEnabled to it.showCursor }
+                .map {
+                    listOf(
+                        it.bridgeEnabled,
+                        it.showCursor,
+                        it.cursorStyle,
+                        it.cursorColor,
+                        it.cursorSizeDp
+                    )
+                }
                 .distinctUntilChanged()
-                .collect { applyBridgeMode() }
+                .collect {
+                    applyBridgeMode()
+                    if (config.bridgeEnabled && config.showCursor) {
+                        overlay?.show(
+                            cursorX,
+                            cursorY,
+                            config.cursorStyle,
+                            config.cursorColor,
+                            config.cursorSizeDp
+                        )
+                    }
+                }
         }
     }
 
@@ -81,18 +122,25 @@ class MouseBridgeService : AccessibilityService() {
         if (!config.bridgeEnabled) return
         when (event.actionMasked) {
             MotionEvent.ACTION_HOVER_ENTER,
-            MotionEvent.ACTION_HOVER_MOVE -> {
-                cursorX = event.x
-                cursorY = event.y
-                if (config.showCursor) overlay?.show(cursorX, cursorY)
+            MotionEvent.ACTION_HOVER_MOVE,
+            MotionEvent.ACTION_MOVE -> {
+                trackCursor(event)
+                if (config.showCursor) {
+                    overlay?.show(
+                        cursorX,
+                        cursorY,
+                        config.cursorStyle,
+                        config.cursorColor,
+                        config.cursorSizeDp
+                    )
+                }
                 logHover()
             }
 
             MotionEvent.ACTION_HOVER_EXIT -> overlay?.hide()
 
             MotionEvent.ACTION_BUTTON_PRESS -> {
-                cursorX = event.x
-                cursorY = event.y
+                trackCursor(event)
                 val button = MouseButton.fromId(event.actionButton) ?: return
                 val action = config.mapping[button] ?: MouseAction.NONE
                 BridgeBus.push("tasto", button.title + "  →  " + action.title)
@@ -101,19 +149,51 @@ class MouseBridgeService : AccessibilityService() {
             }
 
             MotionEvent.ACTION_SCROLL -> {
-                cursorX = event.x
-                cursorY = event.y
-                if (config.showCursor) overlay?.show(cursorX, cursorY)
+                val metrics = resources.displayMetrics
+                if (!isRelative(event)) {
+                    cursorX = event.x
+                    cursorY = event.y
+                    if (cursorX <= 0f || cursorX >= metrics.widthPixels) cursorX = metrics.widthPixels / 2f
+                    if (cursorY <= 0f || cursorY >= metrics.heightPixels) cursorY = metrics.heightPixels / 2f
+                }
+                if (config.showCursor) {
+                    overlay?.show(
+                        cursorX,
+                        cursorY,
+                        config.cursorStyle,
+                        config.cursorColor,
+                        config.cursorSizeDp
+                    )
+                }
                 val vertical = event.getAxisValue(MotionEvent.AXIS_VSCROLL)
                 val horizontal = event.getAxisValue(MotionEvent.AXIS_HSCROLL)
                 if (vertical != 0f || horizontal != 0f) {
-                    injectScroll(cursorX, cursorY, horizontal, vertical)
+                    queueScroll(horizontal, vertical)
                     BridgeBus.push(
                         "scroll",
                         "orizzontale " + horizontal + " · verticale " + vertical
                     )
                 }
             }
+        }
+    }
+
+    private fun isRelative(event: MotionEvent): Boolean =
+        event.isFromSource(InputDevice.SOURCE_MOUSE_RELATIVE) ||
+            event.isFromSource(InputDevice.SOURCE_TRACKBALL)
+
+    private fun trackCursor(event: MotionEvent) {
+        val metrics = resources.displayMetrics
+        if (isRelative(event)) {
+            val relativeX = event.getAxisValue(MotionEvent.AXIS_RELATIVE_X)
+            val relativeY = event.getAxisValue(MotionEvent.AXIS_RELATIVE_Y)
+            val dx = if (relativeX != 0f) relativeX else event.x
+            val dy = if (relativeY != 0f) relativeY else event.y
+            cursorX = (cursorX + dx).coerceIn(1f, metrics.widthPixels - 1f)
+            cursorY = (cursorY + dy).coerceIn(1f, metrics.heightPixels - 1f)
+        } else {
+            cursorX = event.x
+            cursorY = event.y
         }
     }
 
@@ -180,27 +260,69 @@ class MouseBridgeService : AccessibilityService() {
         }
     }
 
-    private fun injectScroll(x: Float, y: Float, horizontal: Float, vertical: Float) {
-        val now = SystemClock.uptimeMillis()
-        if (now - lastScrollAt < 60L) return
-        lastScrollAt = now
-        val step = (config.scrollStepDp * resources.displayMetrics.density)
-            .coerceAtLeast(24f)
+    /**
+     * Wheel notches are accumulated while a swipe is being injected. Dispatching a new
+     * accessibility gesture cancels the one in progress, so parallel swipes used to swallow
+     * almost every scroll notch. One swipe at a time, then consume the queue.
+     */
+    private fun queueScroll(horizontal: Float, vertical: Float) {
+        val metrics = resources.displayMetrics
+        val step = (config.scrollStepDp * metrics.density).coerceAtLeast(24f)
         val direction = if (config.invertScroll) -1f else 1f
-        val dy = if (vertical != 0f) step * vertical.sign() * direction else 0f
-        val dx = if (horizontal != 0f) -step * horizontal.sign() * direction else 0f
+        val dy = if (vertical != 0f) -step * vertical.coerceIn(-2f, 2f) * direction else 0f
+        val dx = if (horizontal != 0f) -step * horizontal.coerceIn(-2f, 2f) * direction else 0f
         if (dy == 0f && dx == 0f) return
-        val startX = x.coerceIn(1f, resources.displayMetrics.widthPixels - 1f)
-        val startY = y.coerceIn(1f, resources.displayMetrics.heightPixels - 1f)
-        val path = Path().apply {
-            moveTo(startX, startY)
-            lineTo(startX + dx, startY + dy)
+        pendingScrollY += dy
+        pendingScrollX += dx
+        lastScrollX = if (cursorX in 1f..(metrics.widthPixels - 1f)) cursorX else metrics.widthPixels / 2f
+        lastScrollY = if (cursorY in 1f..(metrics.heightPixels - 1f)) cursorY else metrics.heightPixels / 2f
+        if (config.showCursor) {
+            overlay?.show(
+                lastScrollX,
+                lastScrollY,
+                config.cursorStyle,
+                config.cursorColor,
+                config.cursorSizeDp
+            )
         }
-        val stroke = GestureDescription.StrokeDescription(path, 0, 110)
-        dispatchGesture(GestureDescription.Builder().addStroke(stroke).build(), null, null)
+        dispatchNextScroll()
     }
 
-    private fun Float.sign(): Float = if (this > 0f) 1f else -1f
+    private fun dispatchNextScroll() {
+        if (scrollInProgress) return
+        val metrics = resources.displayMetrics
+        val step = (config.scrollStepDp * metrics.density).coerceAtLeast(24f)
+        val max = step * 2f
+        val dx = pendingScrollX.coerceIn(-max, max)
+        val dy = pendingScrollY.coerceIn(-max, max)
+        if (dx == 0f && dy == 0f) return
+        pendingScrollX -= dx
+        pendingScrollY -= dy
+        val startX = lastScrollX.coerceIn(1f, metrics.widthPixels - 1f)
+        val startY = lastScrollY.coerceIn(1f, metrics.heightPixels - 1f)
+        val endX = (startX + dx).coerceIn(1f, metrics.widthPixels - 1f)
+        val endY = (startY + dy).coerceIn(1f, metrics.heightPixels - 1f)
+        if (endX == startX && endY == startY) return
+        val path = Path().apply {
+            moveTo(startX, startY)
+            lineTo(endX, endY)
+        }
+        val distance = kotlin.math.hypot(endX - startX, endY - startY)
+        val duration = (70f + distance / metrics.density * 1.1f).toLong().coerceIn(80L, 200L)
+        val stroke = GestureDescription.StrokeDescription(path, 0, duration)
+        scrollInProgress = true
+        val sent = dispatchGesture(
+            GestureDescription.Builder().addStroke(stroke).build(),
+            scrollCallback,
+            null
+        )
+        if (!sent) {
+            scrollInProgress = false
+            pendingScrollX += dx
+            pendingScrollY += dy
+            BridgeBus.push("errore", "Impossibile inviare lo scroll")
+        }
+    }
 
     private fun adjustVolume(direction: Int) {
         val audio = getSystemService(AudioManager::class.java) ?: return

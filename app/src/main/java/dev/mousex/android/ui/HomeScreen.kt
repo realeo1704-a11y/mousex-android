@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BugReport
 import androidx.compose.material.icons.outlined.Mouse
+import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Button
@@ -76,7 +77,7 @@ fun HomeScreen(
                         .background(Lime),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(Icons.Outlined.Mouse, contentDescription = null, tint = Ink)
+                    Icon(Icons.Outlined.Mouse, contentDescription = null, tint = MxOnAccent)
                 }
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
@@ -127,7 +128,7 @@ fun HomeScreen(
                         checked = config.bridgeEnabled,
                         onCheckedChange = onToggleBridge,
                         colors = SwitchDefaults.colors(
-                            checkedThumbColor = Ink,
+                            checkedThumbColor = MxOnAccent,
                             checkedTrackColor = Lime,
                             uncheckedThumbColor = MxMuted,
                             uncheckedTrackColor = MxSurfaceHigh,
@@ -144,7 +145,7 @@ fun HomeScreen(
                         shape = RoundedCornerShape(14.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = Lime,
-                            contentColor = Ink
+                            contentColor = MxOnAccent
                         )
                     ) {
                         Text("Abilita il servizio", fontWeight = FontWeight.SemiBold)
@@ -197,6 +198,14 @@ fun HomeScreen(
                 subtitle = "Sensibilità di sistema e dispositivi",
                 icon = Icons.Outlined.Speed
             ) { onNavigate(Screen.POINTER) }
+        }
+
+        item {
+            ToolRow(
+                title = "Temi e cursore",
+                subtitle = "4 temi, crea il tuo, stile e colore puntatore",
+                icon = Icons.Outlined.Palette
+            ) { onNavigate(Screen.PERSONALIZE) }
         }
 
         item {

@@ -132,7 +132,7 @@ fun PointerScreen(
                         thumbColor = Lime,
                         activeTrackColor = Lime,
                         inactiveTrackColor = MxOutline,
-                        activeTickColor = Ink,
+                        activeTickColor = MxOnAccent,
                         inactiveTickColor = MxOutline
                     )
                 )
@@ -147,7 +147,7 @@ fun PointerScreen(
                     onClick = { applySpeed() },
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Lime, contentColor = Ink)
+                    colors = ButtonDefaults.buttonColors(containerColor = Lime, contentColor = MxOnAccent)
                 ) {
                     Text("Applica", fontWeight = FontWeight.SemiBold)
                 }

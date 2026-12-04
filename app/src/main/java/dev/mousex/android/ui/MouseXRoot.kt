@@ -12,6 +12,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BugReport
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Mouse
+import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Icon
@@ -48,14 +49,30 @@ enum class Screen(val label: String, val icon: ImageVector) {
     HOME("Home", Icons.Outlined.Home),
     BUTTONS("Tasti", Icons.Outlined.Mouse),
     POINTER("Puntatore", Icons.Outlined.Speed),
+    PERSONALIZE("Aspetto", Icons.Outlined.Palette),
     SETUP("Setup", Icons.Outlined.Tune),
     DIAGNOSTICS("Diagnostica", Icons.Outlined.BugReport)
 }
 
-val BottomTabs = listOf(Screen.HOME, Screen.BUTTONS, Screen.POINTER, Screen.SETUP)
+val BottomTabs = listOf(
+    Screen.HOME,
+    Screen.BUTTONS,
+    Screen.POINTER,
+    Screen.PERSONALIZE,
+    Screen.SETUP
+)
 
 @Composable
 fun MouseXRoot() {
+    val prefs = MouseXApp.prefs
+    val themeState by prefs.themes.collectAsStateWithLifecycle()
+    MouseXTheme(themeState.selected) {
+        MouseXContent(themeState)
+    }
+}
+
+@Composable
+private fun MouseXContent(themeState: dev.mousex.android.core.ThemeState) {
     val context = LocalContext.current
     val prefs = MouseXApp.prefs
     val config by prefs.config.collectAsStateWithLifecycle()
@@ -124,6 +141,15 @@ fun MouseXRoot() {
                     onEnableWriteSettings = { openWriteSettings(context) }
                 )
 
+                Screen.PERSONALIZE -> PersonalizeScreen(
+                    config = config,
+                    themeState = themeState,
+                    onUpdate = { prefs.update(it) },
+                    onSelectTheme = { prefs.selectTheme(it) },
+                    onSaveTheme = { prefs.saveTheme(it) },
+                    onDeleteTheme = { prefs.deleteTheme(it) }
+                )
+
                 Screen.SETUP -> SetupScreen(
                     serviceEnabled = serviceEnabled,
                     shizuku = shizuku,
@@ -159,7 +185,7 @@ private fun BottomBar(selected: Screen, onSelect: (Screen) -> Unit) {
                 icon = { Icon(tab.icon, contentDescription = tab.label) },
                 label = { Text(tab.label) },
                 colors = NavigationBarItemDefaults.colors(
-                    selectedIconColor = Ink,
+                    selectedIconColor = MxOnAccent,
                     selectedTextColor = Lime,
                     indicatorColor = Lime,
                     unselectedIconColor = MxMuted,

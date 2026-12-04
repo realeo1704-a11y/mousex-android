@@ -1,35 +1,41 @@
 # MouseX Android
 
-**Il mouse, senza limiti.** Un'app open source che rimappa i tasti del mouse collegato al tuo Android, regola la velocità del puntatore e trasforma rotella e tasti laterali in azioni di sistema.
+**Il mouse, senza limiti.** Un'app open source che rimappa i tasti del mouse collegato al tuo Android, regola la velocità del puntatore, trasforma la rotella in gesti e ti lascia scegliere temi e cursore.
 
 MouseX è pensato per chi usa un mouse Bluetooth, USB o un touchpad su telefono, tablet o modalità desktop: è l'equivalente Android di MouseX per Windows, con Shizuku opzionale per i comandi privilegiati.
 
 [![Ultima release](https://img.shields.io/github/v/release/realeo1704-a11y/mousex-android?label=release&color=C9F94E)](https://github.com/realeo1704-a11y/mousex-android/releases/latest)
 [![Licenza MIT](https://img.shields.io/badge/license-MIT-C9F94E)](LICENSE)
 
-| Home | Tasti |
+| Home | Personalizzazione |
 | --- | --- |
-| ![Home](docs/screenshots/home.png) | ![Tasti](docs/screenshots/buttons.png) |
-| **Puntatore** | **Setup** |
-| ![Puntatore](docs/screenshots/pointer.png) | ![Setup](docs/screenshots/setup.png) |
+| ![Home](docs/screenshots/home.png) | ![Personalizzazione](docs/screenshots/personalize.png) |
+| **Tasti** | **Puntatore** |
+| ![Tasti](docs/screenshots/buttons.png) | ![Puntatore](docs/screenshots/pointer.png) |
+| **Setup** | **Temi** |
+| ![Setup](docs/screenshots/setup.png) | ![Temi](docs/screenshots/themes.png) |
 
 ## Funzioni
 
 - **Rimappatura dei 5 tasti** — sinistro, destro, rotella, laterale 1 e laterale 2. Ogni tasto può diventare tap, pressione lunga, indietro, home, app recenti, notifiche, quick settings, volume, controlli media, apertura di un'app o un comando shell.
 - **Bridge del puntatore (Android 14+)** — tramite l'API `MotionEvent` di Android 14, MouseX intercetta i movimenti del mouse e reinvia tap e gesti con un `AccessibilityService`. Nessun root.
-- **Rotella come gesto** — la rotella diventa uno swipe verticale/orizzontale con intensità e direzione configurabili.
-- **Cursore MouseX** — overlay opzionale per vedere sempre il puntatore.
+- **Rotella come gesto** — la rotella diventa uno swipe verticale/orizzontale con intensità e direzione configurabili. I notch vengono accodati e inviati uno alla volta, così non si perdono più rotelline.
+- **Cursore personalizzabile** — mostra il puntatore sopra le app, scegli colore e dimensione (20–96 dp) e uno di quattro stili: MouseX, Realme C71, Honor e Samsung.
+- **4 temi inclusi** — Ink (scuro lime), Neon, Paper (chiaro) e Ocean. Ogni tema ricalcola superfici, testi e contrasto.
+- **Temi personalizzati** — crea un tema con nome, sfondo, accento e secondario; MouseX genera automaticamente le superfici e corregge il contrasto. I temi restano salvati sul dispositivo e si possono eliminare.
 - **Velocità del puntatore** — scrive la velocità di sistema di Android (`pointer_speed`), con fallback via Shizuku.
 - **Diagnostica live** — elenco in tempo reale di tasti, rotella e coordinate ricevute.
 - **Preset pronti** — Default, Media, Presentazione, Navigazione.
 - **Quick Settings tile** — attiva o mette in pausa il Bridge dal pannello rapido.
 
+> **Cursori ispirati, non ufficiali.** Gli stili Realme C71, Honor e Samsung sono ridisegni vettoriali originali ispirati ai cursori delle rispettive interfacce. Non contengono asset ufficiali e non sono affiliati a realme, Honor o Samsung.
+
 ## Requisiti
 
 | Funzione | Requisito |
 | --- | --- |
-| Diagnostica, velocità puntatore, dispositivi | Android 8.0+ (API 26) |
-| Rimappatura e Bridge del mouse | Android 14+ (API 34) |
+| Diagnostica, temi, velocità puntatore, dispositivi | Android 8.0+ (API 26) |
+| Rimappatura, Bridge del mouse e cursore sopra le app | Android 14+ (API 34) |
 | Comandi shell e scrittura impostazioni senza permesso | [Shizuku](https://shizuku.rikka.app/) attivo |
 
 ## Installazione
@@ -38,6 +44,7 @@ MouseX è pensato per chi usa un mouse Bluetooth, USB o un touchpad su telefono,
 2. Installa l'APK (serve consentire l'installazione da origini sconosciute per il browser o il file manager).
 3. Apri MouseX → **Setup** e abilita il servizio di accessibilità **MouseX Bridge**.
 4. Collega il mouse, apri **Tasti**, scegli un'azione e attiva il **Bridge** dalla Home.
+5. Apri **Aspetto** per cambiare tema, colore, dimensione e stile del cursore.
 
 ### Shizuku (opzionale)
 
@@ -48,11 +55,21 @@ Shizuku permette di eseguire comandi con i permessi della shell senza root. Serv
 
 Passi: installa Shizuku, avvialo via wireless debugging o ADB, poi in MouseX → **Setup** → **Autorizza**.
 
+## Temi e cursore
+
+La scheda **Aspetto** raccoglie tutta la personalizzazione:
+
+- **Tema** — Ink, Neon, Paper, Ocean oppure un tema creato da te. Il selettore colori usa sfondo, accento e secondario; testi, bordi e superfici vengono derivati e resi leggibili automaticamente.
+- **Cursore** — interruttore *Mostra cursore MouseX*, anteprima dal vivo, slider 20–96 dp, colore e stile. Il cursore viene disegnato in un overlay sopra le app solo quando il Bridge è attivo.
+- **Stili** — MouseX (anello luminoso), Realme C71 (freccia chiara con dettaglio giallo), Honor (freccia arrotondata MagicOS con dettaglio blu) e Samsung (freccia DeX/One UI con ombra morbida).
+
+Il tema e il cursore si applicano subito e restano salvati tra un avvio e l'altro.
+
 ## Come funziona
 
 Android 14 ha introdotto il supporto agli eventi generici del mouse per i servizi di accessibilità (`AccessibilityServiceInfo.setMotionEventSources` + `FLAG_SEND_MOTION_EVENTS`). Quando il Bridge è attivo, MouseX chiede le sorgenti mouse, touchpad e trackball e riceve gli eventi in `onMotionEvent`.
 
-Poiché il sistema non consegna più quegli eventi alle app mentre il servizio li intercetta, MouseX reinvia tap e pressioni lunghe tramite `dispatchGesture` alla posizione del cursore. Questo è il motivo per cui il Bridge va messo in pausa quando usi app che gestiscono il mouse in modo nativo (browser desktop, Samsung DeX, emulatori).
+Poiché il sistema non consegna più quegli eventi alle app mentre il servizio li intercetta, MouseX reinvia tap e pressioni lunghe tramite `dispatchGesture` alla posizione del cursore. La rotella viene accumulata e inviata come swipe uno alla volta: una nuova gesture annullerebbe quella precedente, quindi ogni swipe attende il completamento del precedente prima di partire. Questo è il motivo per cui il Bridge va messo in pausa quando usi app che gestiscono il mouse in modo nativo (browser desktop, Samsung DeX, emulatori).
 
 ## Privacy
 
@@ -80,10 +97,11 @@ Per una build release firmata, crea `keystore/release.jks` e imposta `MOUSEX_STO
 - Il Bridge non supporta ancora il trascinamento continuo con il tasto sinistro premuto.
 - Su alcuni produttori il servizio di accessibilità può essere chiuso in background: escludi MouseX dall'ottimizzazione della batteria.
 - La velocità del puntatore dipende dal fatto che il produttore rispetti `Settings.System.POINTER_SPEED`.
+- I temi personalizzati sono salvati solo sul dispositivo: non c'è ancora import/export.
 
 ## English
 
-MouseX Android is an open-source pointer toolkit for Android: remap mouse buttons, tune pointer speed, turn the wheel into gestures and inspect live mouse events. The button bridge relies on Android 14's accessibility motion-event API and needs no root. Shizuku is optional and enables shell commands and system-setting writes. Grab the APK from the releases page.
+MouseX Android is an open-source pointer toolkit for Android: remap mouse buttons, tune pointer speed, turn the wheel into gestures, and customize the cursor and UI with four built-in themes or your own. The button bridge relies on Android 14's accessibility motion-event API and needs no root. Shizuku is optional and enables shell commands and system-setting writes. Grab the APK from the releases page.
 
 ## Licenza
 

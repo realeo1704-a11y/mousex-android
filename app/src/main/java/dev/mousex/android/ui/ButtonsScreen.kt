@@ -2,8 +2,6 @@ package dev.mousex.android.ui
 
 import android.content.Intent
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -53,6 +51,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import dev.mousex.android.core.ActionGroup
 import dev.mousex.android.core.MappingPresets
@@ -174,33 +173,44 @@ fun ButtonsScreen(
 private fun PresetRow(config: MouseConfig, onUpdate: ((MouseConfig) -> MouseConfig) -> Unit) {
     Column {
         SectionTitle("Preset")
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .padding(top = 6.dp, end = 4.dp)
+        Column(
+            modifier = Modifier.padding(top = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            MappingPresets.all.forEach { preset ->
-                FilterChip(
-                    selected = config.mapping == preset.mapping,
-                    onClick = { onUpdate { it.copy(mapping = preset.mapping) } },
-                    label = { Text(preset.name, style = MaterialTheme.typography.labelMedium) },
-                    colors = FilterChipDefaults.filterChipColors(
-                        containerColor = MxSurface,
-                        labelColor = MxMuted,
-                        selectedContainerColor = Lime,
-                        selectedLabelColor = Ink
-                    ),
-                    border = FilterChipDefaults.filterChipBorder(
-                        enabled = true,
-                        selected = config.mapping == preset.mapping,
-                        borderColor = MxOutline,
-                        selectedBorderColor = Lime
-                    )
-                )
+            MappingPresets.all.chunked(2).forEach { rowPresets ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    rowPresets.forEach { preset ->
+                        FilterChip(
+                            selected = config.mapping == preset.mapping,
+                            onClick = { onUpdate { it.copy(mapping = preset.mapping) } },
+                            modifier = Modifier.weight(1f),
+                            label = {
+                                Text(
+                                    preset.name,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    textAlign = TextAlign.Center
+                                )
+                            },
+                            colors = FilterChipDefaults.filterChipColors(
+                                containerColor = MxSurface,
+                                labelColor = MxMuted,
+                                selectedContainerColor = Lime,
+                                selectedLabelColor = MxOnAccent
+                            ),
+                            border = FilterChipDefaults.filterChipBorder(
+                                enabled = true,
+                                selected = config.mapping == preset.mapping,
+                                borderColor = MxOutline,
+                                selectedBorderColor = Lime
+                            )
+                        )
+                    }
+                }
             }
-            Spacer(Modifier.width(12.dp))
         }
     }
 }
@@ -255,9 +265,12 @@ private fun BehaviorCard(config: MouseConfig, onUpdate: ((MouseConfig) -> MouseC
         ToggleRow("Feedback aptico", config.haptics) { value ->
             onUpdate { it.copy(haptics = value) }
         }
-        ToggleRow("Mostra cursore MouseX", config.showCursor) { value ->
-            onUpdate { it.copy(showCursor = value) }
-        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "Cursore, colore, dimensione e temi sono nella scheda Aspetto.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MxMuted
+        )
     }
 }
 
@@ -272,7 +285,7 @@ private fun ToggleRow(title: String, checked: Boolean, onChange: (Boolean) -> Un
             checked = checked,
             onCheckedChange = onChange,
             colors = SwitchDefaults.colors(
-                checkedThumbColor = Ink,
+                checkedThumbColor = MxOnAccent,
                 checkedTrackColor = Lime,
                 uncheckedThumbColor = MxMuted,
                 uncheckedTrackColor = MxSurfaceHigh,
@@ -287,7 +300,7 @@ private fun sliderColors() = SliderDefaults.colors(
     thumbColor = Lime,
     activeTrackColor = Lime,
     inactiveTrackColor = MxOutline,
-    activeTickColor = Ink,
+    activeTickColor = MxOnAccent,
     inactiveTickColor = MxOutline
 )
 
@@ -336,7 +349,7 @@ private fun ShellCommandCard(
             Button(
                 onClick = { onUpdate { it.copy(shellCommand = command) } },
                 shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Lime, contentColor = Ink)
+                colors = ButtonDefaults.buttonColors(containerColor = Lime, contentColor = MxOnAccent)
             ) {
                 Text("Salva")
             }

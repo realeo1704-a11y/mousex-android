@@ -11,8 +11,14 @@ class MouseXPrefs(context: Context) {
     private val _config = MutableStateFlow(read())
     val config: StateFlow<MouseConfig> = _config.asStateFlow()
 
+    private val _themes = MutableStateFlow(readThemes())
+    val themes: StateFlow<ThemeState> = _themes.asStateFlow()
+
     init {
-        sp.registerOnSharedPreferenceChangeListener { _, _ -> _config.value = read() }
+        sp.registerOnSharedPreferenceChangeListener { _, _ ->
+            _config.value = read()
+            _themes.value = readThemes()
+        }
     }
 
     fun update(transform: (MouseConfig) -> MouseConfig) {
@@ -22,6 +28,30 @@ class MouseXPrefs(context: Context) {
 
     fun setAction(button: MouseButton, action: MouseAction) {
         update { it.copy(mapping = it.mapping + (button to action)) }
+    }
+
+    fun selectTheme(id: String) {
+        sp.edit().putString(KEY_THEME_ID, id).apply()
+        _themes.value = readThemes()
+    }
+
+    fun saveTheme(theme: MxTheme) {
+        val current = _themes.value.custom.filterNot { it.id == theme.id } + theme
+        sp.edit()
+            .putString(KEY_CUSTOM_THEMES, MxThemes.encode(current))
+            .putString(KEY_THEME_ID, theme.id)
+            .apply()
+        _themes.value = readThemes()
+    }
+
+    fun deleteTheme(id: String) {
+        val current = _themes.value.custom.filterNot { it.id == id }
+        val selected = if (_themes.value.selectedId == id) MxThemes.Ink.id else _themes.value.selectedId
+        sp.edit()
+            .putString(KEY_CUSTOM_THEMES, MxThemes.encode(current))
+            .putString(KEY_THEME_ID, selected)
+            .apply()
+        _themes.value = readThemes()
     }
 
     private fun read(): MouseConfig {
@@ -41,11 +71,22 @@ class MouseXPrefs(context: Context) {
             invertScroll = sp.getBoolean(KEY_INVERT_SCROLL, false),
             haptics = sp.getBoolean(KEY_HAPTICS, true),
             showCursor = sp.getBoolean(KEY_SHOW_CURSOR, false),
+            cursorColor = sp.getLong(KEY_CURSOR_COLOR, 0xFFC9F94E),
+            cursorSizeDp = sp.getInt(KEY_CURSOR_SIZE, 30),
+            cursorStyle = CursorStyle.fromName(sp.getString(KEY_CURSOR_STYLE, null)),
             launchTarget = sp.getString(KEY_LAUNCH_TARGET, "").orEmpty(),
             launchTargetLabel = sp.getString(KEY_LAUNCH_TARGET_LABEL, "").orEmpty(),
             shellCommand = sp.getString(KEY_SHELL, "input keyevent KEYCODE_MEDIA_PLAY_PAUSE")
                 ?: "input keyevent KEYCODE_MEDIA_PLAY_PAUSE"
         )
+    }
+
+    private fun readThemes(): ThemeState {
+        val custom = MxThemes.decode(sp.getString(KEY_CUSTOM_THEMES, null))
+        val all = MxThemes.builtIns + custom
+        val stored = sp.getString(KEY_THEME_ID, MxThemes.Ink.id) ?: MxThemes.Ink.id
+        val selected = if (all.any { it.id == stored }) stored else MxThemes.Ink.id
+        return ThemeState(selectedId = selected, custom = custom)
     }
 
     private fun write(config: MouseConfig) {
@@ -56,6 +97,9 @@ class MouseXPrefs(context: Context) {
             putBoolean(KEY_INVERT_SCROLL, config.invertScroll)
             putBoolean(KEY_HAPTICS, config.haptics)
             putBoolean(KEY_SHOW_CURSOR, config.showCursor)
+            putLong(KEY_CURSOR_COLOR, config.cursorColor)
+            putInt(KEY_CURSOR_SIZE, config.cursorSizeDp)
+            putString(KEY_CURSOR_STYLE, config.cursorStyle.name)
             putString(KEY_LAUNCH_TARGET, config.launchTarget)
             putString(KEY_LAUNCH_TARGET_LABEL, config.launchTargetLabel)
             putString(KEY_SHELL, config.shellCommand)
@@ -74,6 +118,11 @@ class MouseXPrefs(context: Context) {
         private const val KEY_INVERT_SCROLL = "invert_scroll"
         private const val KEY_HAPTICS = "haptics"
         private const val KEY_SHOW_CURSOR = "show_cursor"
+        private const val KEY_CURSOR_COLOR = "cursor_color"
+        private const val KEY_CURSOR_SIZE = "cursor_size"
+        private const val KEY_CURSOR_STYLE = "cursor_style"
+        private const val KEY_THEME_ID = "theme_id"
+        private const val KEY_CUSTOM_THEMES = "custom_themes"
         private const val KEY_LAUNCH_TARGET = "launch_target"
         private const val KEY_LAUNCH_TARGET_LABEL = "launch_target_label"
         private const val KEY_SHELL = "shell_command"

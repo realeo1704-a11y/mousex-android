@@ -187,7 +187,7 @@ private fun StepCard(
                     Icon(
                         Icons.Outlined.Check,
                         contentDescription = null,
-                        tint = Ink,
+                        tint = MxOnAccent,
                         modifier = Modifier.size(18.dp)
                     )
                 } else {
@@ -218,7 +218,7 @@ private fun StepCard(
                 shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = if (done) MxSurfaceHigh else Lime,
-                    contentColor = if (done) MxText else Ink
+                    contentColor = if (done) MxText else MxOnAccent
                 )
             ) {
                 Text(actionLabel)
@@ -274,7 +274,7 @@ private fun ShizukuCard(
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = Lime,
-                            contentColor = Ink
+                            contentColor = MxOnAccent
                         )
                     ) { Text("Installa Shizuku") }
                 }
@@ -285,7 +285,7 @@ private fun ShizukuCard(
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = Lime,
-                            contentColor = Ink
+                            contentColor = MxOnAccent
                         )
                     ) { Text("Apri Shizuku") }
                 }
@@ -296,7 +296,7 @@ private fun ShizukuCard(
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = Lime,
-                            contentColor = Ink
+                            contentColor = MxOnAccent
                         )
                     ) { Text("Autorizza") }
                     OutlinedButton(
