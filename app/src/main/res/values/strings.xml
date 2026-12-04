@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">MouseX</string>
+    <string name="service_label">MouseX Bridge</string>
+    <string name="tile_label">MouseX Bridge</string>
+    <string name="accessibility_description">MouseX Bridge reads pointer events from a connected mouse and turns extra buttons and the scroll wheel into taps, gestures and system actions. It never reads on-screen text or window content.</string>
+</resources>

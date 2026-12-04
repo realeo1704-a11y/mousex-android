@@ -1,0 +1,29 @@
+# Gradle
+.gradle/
+build/
+app/build/
+.kotlin/
+
+# Local configuration
+local.properties
+keystore/
+*.jks
+*.keystore
+
+# IDE
+.idea/
+*.iml
+.DS_Store
+
+# Captures
+captures/
+shots/
+*.hprof
+
+# Local build logs
+build.txt
+compile.txt
+compile.log
+release.txt
+input.txt
+dist/
